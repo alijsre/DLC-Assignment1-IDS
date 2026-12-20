@@ -1,7 +1,7 @@
 # DLC Assignment 1 — Leakage-Free Intrusion Detection on CIC-IDS2017
 
 **Course:** Deep Learning in Cybersecurity (DLC), Astana IT University, 2026–2027
-**Team:** Alisher, Inzhil — CS-2407 · **Instructor:** Tulenov Beibarys
+**Student:** Alisher Inzhil — CS-2407 · **Instructor:** Tulenov Beibarys
 
 Binary flow-level intrusion detection (BENIGN vs attack) on CIC-IDS2017 with a leakage-free protocol:
 group-aware 70/15/15 split of Monday–Thursday captures (contiguous time blocks, embargo, session purge,
@@ -28,7 +28,7 @@ Seeds: split 42; models 42, 1024, 2026. Results in the report were computed on a
 The dataset itself is not included (size and licence).
 
 ## Use of Generative AI
-Claude (Anthropic) was used to draft code and report structure; see Appendix B of the report.
+Claude (Anthropic) was used extensively: it wrote and executed the code and drafted most of the report. See Appendix B of the report.
 
 ## Main results (Test: Mon–Thu held-out blocks; Shift: unseen Friday)
 | Model | Test PR-AUC | Test Recall | Test FPR | Friday PR-AUC | Train time (s) |
