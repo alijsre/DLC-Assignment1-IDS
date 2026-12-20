@@ -1,0 +1,89 @@
+%
+% File: evaluation.tex  (Part D, 6 points)
+%
+\chapter{Multi-Seed Benchmark, Shift Stress Tests and Error Analysis}
+\label{chap:04}
+\setlength{\parskip}{1em}
+%
+
+\section{Multi-seed evaluation on the held-out Test set}
+\label{sec:d1}
+The MLP and HistGB were trained with seeds 42, 1024 and 2026; Logistic Regression is deterministic and has one run. Table~\ref{tab:main} reports mean\,$\pm$\,standard deviation on Test, with every model at its own validation-selected threshold. The PR-AUC of a random classifier on Test equals the attack prevalence, \PRRandomTest.
+
+\resulttable{main_test}{Test results (mean $\pm$ std over seeds) and compute cost}{tab:main}
+
+Mean Test PR-AUC is \PRResMLP{} (ResMLP), \PRHistGB{} (HistGB) and \PRLogReg{} (LogReg). Recall at the locked threshold is \RecResMLP, \RecHistGB{} and \RecLogReg{}, at an FPR of \FPRResMLP, \FPRHistGB{} and \FPRLogReg. HistGB and the MLP stay well inside the \MaxValFPR\,\% budget on Test, whereas Logistic Regression exceeds it: its benign scores are less stable between Validation and Test. Figure~\ref{fig:pr} shows the full precision--recall curves.
+
+\resultfig{pr_curves}{0.6}{Precision--recall curves on Test (seed 42). The dotted line is a random classifier.}{fig:pr}
+
+(1) HistGB has the highest PR-AUC (\PRHistGB\,$\pm$\,0.0001), slightly ahead of the MLP (\PRResMLP\,$\pm$\,0.0004). The gap of 0.0006 is only about 1.5 standard deviations of the MLP, so on ranking quality the two models are practically tied. At the locked threshold their recall is also equal (about 0.907), but HistGB raises almost five times fewer false alarms (FPR 0.04\,\% against 0.19\,\%). The MLP's recall varies strongly between seeds ($\pm$0.064), so its threshold transfers less reliably from Validation to Test. (2) Compared with Logistic Regression, the MLP gains 0.04 in PR-AUC and 0.07 in recall and cuts the FPR by a factor of ten: a linear boundary cannot separate the web attacks and slow DoS families (Table~\ref{tab:famtest}). (3) The MLP needs about seven times longer to train than HistGB on the same CPU (\TrainSResMLP\,s against \TrainSHistGB\,s) without being more accurate. For known attack families its extra cost is therefore not justified, which agrees with the observation that tree ensembles remain the strongest default for tabular data \cite{grinsztajn2022}.
+
+\textbf{Per-family recall.} A good global score can hide a family that is missed almost completely. Table~\ref{tab:famtest} shows the recall per attack family on Test (fraction of flows detected, averaged over seeds).
+
+\resulttable{family_test}{Recall per attack family on Test}{tab:famtest}
+
+HistGB and the MLP detect FTP-Patator, SSH-Patator and web brute force perfectly, even though web brute force has only 628 training flows. Logistic Regression fails on the web attacks (recall 0.02 for brute force and 0.06 for XSS), because these HTTP sessions look like ordinary browsing along every single direction in feature space. The main source of errors for all models is DoS Hulk: about 14\,\% of its 67{,}966 Test flows are missed, which accounts for almost all false negatives in Figure~\ref{fig:cm}. Among the slow DoS tools the MLP detects slowloris better than HistGB (0.82 against 0.73). The results for Heartbleed (4 flows) and Infiltration (5 flows) depend on single flows and cannot be generalised.
+
+\section{Regime shift 1: unseen day with unseen attack families}
+\label{sec:d2}
+The models, the scaler and the thresholds are applied unchanged to the complete Friday capture. None of its attack families (Bot, PortScan, DDoS) occur in Train, so this test measures whether the detectors learned a general notion of ``abnormal flow'' or only the families they saw. Because the attack prevalence differs between Test (\PRRandomTest) and Friday (\PRRandomShift), PR-AUC must be read relative to these random baselines; ROC-AUC, Recall and FPR do not depend on prevalence.
+
+\resulttable{shift_main}{Results on the Friday shift slice (mean $\pm$ std over seeds)}{tab:shift}
+\resulttable{shift_delta}{Change of each metric from Test to Friday (negative = degradation)}{tab:shiftdelta}
+\resulttable{family_shift}{Recall per unseen attack family on Friday}{tab:famshift}
+
+On Friday, PR-AUC is \ShiftPRResMLP{} (ResMLP), \ShiftPRHistGB{} (HistGB) and \ShiftPRLogReg{} (LogReg), with recall \ShiftRecResMLP, \ShiftRecHistGB{} and \ShiftRecLogReg{} and FPR \ShiftFPRResMLP, \ShiftFPRHistGB{} and \ShiftFPRLogReg.
+
+HistGB degrades most gracefully: its PR-AUC falls by only 0.030, while Logistic Regression loses 0.104 and the MLP 0.121 (Table~\ref{tab:shiftdelta}). All models lose 0.2--0.4 in recall at the locked thresholds, but their benign FPR stays at the Test level (0.03\,\%, 0.18\,\% and 1.31\,\%). The model of normal traffic therefore transfers to a new day; the problem lies only in the unseen attacks. HistGB still ranks Friday attacks well (PR-AUC 0.970) but its threshold is too strict for them, and a better threshold cannot be chosen without Friday data. Per family (Table~\ref{tab:famshift}), no model detects a single Bot flow: the botnet sends small periodic HTTP check-ins that look like normal client polling. PortScan is hard as well (MLP 3\,\%, HistGB 9\,\%): its flows contain one or two packets and resemble ordinary failed connection attempts. Only Logistic Regression catches a substantial share (43\,\%), because its linear score extrapolates to extremely short flows. DDoS is detected best (53--63\,\%), because the LOIC HTTP flood resembles the DoS Hulk traffic in Train. The MLP degrades most because it fits the training families most tightly, and its smooth extrapolation does not reach families with different packet patterns.
+
+\section{Regime shift 2: high-rate traffic}
+\label{sec:d3}
+The second stress test replays the Test traffic $k$ times faster, $k\in\{1,2,5,10\}$: every duration, inter-arrival, active and idle time is divided by $k$, and every per-second rate is multiplied by $k$. Packet sizes, counts and flags stay unchanged, so each flow remains physically consistent. This simulates a faster network or a more aggressive attacker and shows how strongly each model relies on absolute timing.
+
+\resulttable{speedup}{PR-AUC, Recall and FPR on Test replayed $k$ times faster}{tab:speedup}
+\resultfig{speedup}{1.0}{Degradation under the speed-up shift}{fig:speedup}
+
+HistGB is the most sensitive to timing: its recall falls from 0.907 to 0.829 already at $k=2$ and to 0.775 at $k=10$, whereas the MLP falls from 0.908 to 0.861 and Logistic Regression from 0.834 to 0.799. The reason is the geometry of the decision boundaries. Because of the signed logarithm, a speed-up by $k$ shifts every timing feature by the same constant $\log k$. A linear model therefore changes its score by a fixed amount, and the smooth MLP changes it gradually. A tree ensemble uses axis-aligned splits on single features such as \texttt{Fwd IAT Max}: once a shifted value crosses a learned split point, whole branches of many trees switch, and attacks fall into regions that Train filled with benign traffic. The FPR of the MLP and HistGB rises (0.19\,\% $\to$ 0.41\,\% and 0.04\,\% $\to$ 0.12\,\%) because faster benign traffic starts to resemble the high packet rates of DoS.
+
+\section{Ablation: what did the dropped fields hide?}
+\label{sec:d4}
+To check the leakage decisions of Section~\ref{sec:a2}, HistGB is retrained once on the same rows with the dropped fields added back. This ablation is only a diagnostic; it is not used to select any model.
+
+\resulttable{ablation}{HistGB with the leakage-prone fields added back}{tab:ablation}
+
+The TCP fingerprint makes Test almost perfect (recall 0.894 $\to$ 0.995) but lowers PR-AUC on Friday (0.963 $\to$ 0.944): the model learns the TCP stack of the attacker machine in the testbed, which helps only where that machine and tool repeat. Adding the destination port raises both scores (Friday PR-AUC 0.993), but for an artificial reason: DDoS, like DoS Hulk, targets port 80 of the same victim web server, and in this testbed almost every attack aims at a few fixed services. A real attacker can choose any port, and benign traffic to port 80 is common. Recall on Friday at the locked threshold does not change (0.62) in any variant. Both groups of fields are therefore shortcuts tied to the testbed, which confirms the decision to drop them.
+
+\section{Error analysis}
+\label{sec:d5}
+Figure~\ref{fig:cm} shows the confusion matrices of all models (seed 42) on Test and on Friday.
+
+\resultfig{confusion}{1.0}{Confusion matrices on Test (top) and Friday (bottom) at the validation-selected thresholds}{fig:cm}
+
+For every case below the notebook reports the scores of all three models, the distance in the scaled feature space from the flow to the nearest Train flow of each class, and the eight features with the largest gap between the class means, showing for each whether the flow is closer to the benign or to the attack mean. This allows each error to be explained in terms of \emph{feature geometry} (where the flow lies), \emph{decision boundary} (how far the score is from the threshold) and \emph{class imbalance} (how many training examples of the family exist).
+
+\subsection{Case 1: a rare or weak attack family missed as BENIGN}
+Table~\ref{tab:miss} lists the miss rate of the MLP for every attack family on Test. The case is the most confidently missed flow of the family with the highest miss rate: \CaseALabel{} (capture \CaseACapture), with \CaseASupport{} flows of this family in Train. Its distance to the nearest benign Train flow is \CaseADistBen, and to the nearest attack Train flow \CaseADistAtk.
+
+\resulttable{miss_rates}{Miss rate of the MLP per attack family on Test}{tab:miss}
+\resulttable{caseA_scores}{Case 1: model scores and thresholds}{tab:caseAscores}
+\resulttable{caseA_feats}{Case 1: most discriminative features of the missed flow}{tab:caseAfeats}
+
+All five Infiltration flows in Test are missed by the MLP and Logistic Regression, which give this flow a score of 0.000. HistGB catches it (0.933 above its threshold of 0.898) and detects 53\,\% of Infiltration flows on average over seeds. \emph{Geometry:} the flow is much closer to benign Train flows (distance 4.82) than to any attack (7.46), and five of its eight most discriminative features lie at benign values (no idle time, no variation in backward packet length, no FIN flag). This matches the attack: after a user opens an infected file, the compromised host makes ordinary-looking client connections. \emph{Imbalance:} only 22 of one million Train flows are Infiltration, so even the re-weighted loss gives them negligible total weight. \emph{Boundary:} the MLP's smooth boundary averages such an isolated group away, while a tree can carve out a small axis-aligned box around about 20 points (\texttt{min\_samples\_leaf} = 20). With a score of 0.000, no threshold within the FPR budget could catch this flow with the MLP.
+
+\subsection{Case 2: false alarms in benign bursts}
+The MLP raises \FPTotal{} false alarms on Test. They are spread over \FPBlocks{} blocks, and the five blocks with the most false alarms contain \FPTopFive\,\% of them (Table~\ref{tab:fpblocks}). The analysed flow is the highest-scoring false alarm in the worst block (capture \CaseBCapture). Its distance to the nearest benign Train flow is \CaseBDistBen, and to the nearest attack flow \CaseBDistAtk.
+
+\resulttable{fp_blocks}{Test blocks with the most false alarms of the MLP}{tab:fpblocks}
+\resulttable{caseB_scores}{Case 2: model scores and thresholds}{tab:caseBscores}
+\resulttable{caseB_feats}{Case 2: most discriminative features of the false alarm}{tab:caseBfeats}
+
+The false alarms are clearly concentrated: one block alone, Thursday afternoon 10-minute window 11, contains 50 of the 159 (block FPR 0.69\,\%, about seven times the overall rate of 0.09\,\%). This window falls into the infiltration phase of the capture. The analysed flow has no payload variation and no idle time; all eight discriminative features have benign values, yet its nearest Train neighbour is an attack flow (1.49 against 2.32 for the nearest benign flow). It lies in a region of feature space where short, uniform connections of both classes overlap. Logistic Regression (0.96) and the MLP (0.98) flag it, while HistGB scores 0.88, just below its threshold of 0.898. Because the alarms cluster in time during an ongoing attack, some of these ``benign'' flows may actually belong to the attack and be mislabelled, a known problem of CIC-IDS2017 \cite{engelen2021}. Otherwise no smooth boundary can separate them without losing recall.
+
+\subsection{Case 3: the MLP and the tree ensemble disagree}
+The MLP and HistGB disagree on \NDisagree{} Test flows. Table~\ref{tab:disagree} shows, per true label, which of the two was right. The analysed flow is the one where the two models rank the flow most differently (true label \CaseCLabel, capture \CaseCCapture). Its distance to the nearest benign Train flow is \CaseCDistBen{} and to the nearest attack flow \CaseCDistAtk.
+
+\resulttable{disagree}{Disagreements between the MLP and HistGB on Test}{tab:disagree}
+\resulttable{caseC_scores}{Case 3: model scores and thresholds}{tab:caseCscores}
+\resulttable{caseC_feats}{Case 3: most discriminative features of the flow}{tab:caseCfeats}
+
+Most disagreements concern DoS Hulk, where HistGB is right far more often (2{,}956 against 558 flows). Hulk occupies a dense region with many training examples, where fine axis-aligned splits capture the exact value ranges of the tool. The MLP wins on the slow DoS tools (slowloris 126 against 0, Slowhttptest 21 against 2). The analysed Slowhttptest flow shows why: it is far from all training data (distances 5.41 to benign and 7.16 to attack flows), with attack-like packet-length variance (1.15 in standardised units, close to the attack mean) but benign-like idle times. The tree ensemble assigns such an out-of-range point the constant value of the box it falls into, here a benign region (score 0.000). The MLP and Logistic Regression extrapolate smoothly along the packet-length direction and score it as an attack (0.87 and 0.86). Trees are thus stronger inside the training distribution, and the MLP is stronger just outside it, which is consistent with its smaller recall loss in the speed-up test.

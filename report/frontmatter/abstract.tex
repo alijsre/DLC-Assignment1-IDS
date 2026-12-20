@@ -1,0 +1,16 @@
+%
+% File: abstract.tex
+%
+\chapter{Abstract}
+\begin{SingleSpace}
+Many published results on the CIC-IDS2017 intrusion detection dataset are inflated by data leakage: random row splits put neighbouring flows of the same attack burst into both training and test data, and identifier fields such as IP addresses or destination ports let a model recognise the recording scenario instead of malicious behaviour. This report builds a binary detector (BENIGN versus attack) under a strictly leakage-free protocol and benchmarks a PyTorch residual multilayer perceptron (MLP) against Logistic Regression and a histogram gradient-boosted tree ensemble.
+
+The raw data (\NRowsRaw{} flows, \NFeatRaw{} numeric features) is audited for missing and infinite values, constant columns and duplicates (\NDup{} exact duplicate records). Identifier and fingerprint fields are removed, and \NFeatKept{} flow features are retained after a train-only column audit. Monday--Thursday captures are split into contiguous time blocks assigned as whole groups to Train/Validation/Test (\SplitTrain/\SplitVal/\SplitTest\,\%), with an embargo between blocks and a proof of zero block, session and duplicate overlap. The complete Friday capture (Bot, PortScan and DDoS) is never used for training or tuning and serves as an unseen-attack regime shift. All scalers, imputers, hyper-parameters and decision thresholds are fitted on Train or Validation only.
+
+On the held-out Test set, the mean PR-AUC over three seeds is \PRResMLP{} for the MLP, \PRHistGB{} for gradient boosting and \PRLogReg{} for Logistic Regression (random baseline \PRRandomTest), at thresholds locked on Validation with a false-positive budget of \MaxValFPR\,\%. On the unseen Friday capture the PR-AUCs are \ShiftPRResMLP, \ShiftPRHistGB{} and \ShiftPRLogReg{} respectively. Gradient boosting matches the MLP on known attacks at a seventh of the training cost and degrades least on the unseen day, while the MLP is more robust to faster traffic; no model detects the unseen botnet, and an ablation confirms that destination port and TCP fingerprint fields are testbed shortcuts.
+
+\vspace{0.5cm}
+\noindent\textbf{Keywords:} intrusion detection, CIC-IDS2017, data leakage, class imbalance, multilayer perceptron, PR-AUC, distribution shift.
+
+\end{SingleSpace}
+% \clearpage

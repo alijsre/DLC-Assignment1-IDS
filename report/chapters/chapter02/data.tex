@@ -1,0 +1,112 @@
+%
+% File: data.tex  (Part A, 7 points)
+%
+\chapter{Leakage-Free Data Engineering and Split Audit}
+\label{chap:02}
+\setlength{\parskip}{1em}
+%
+This chapter covers Part~A of the assignment. Its principle is simple: \emph{every decision that learns from data is made on Train (or, for model selection, on Validation), never on Test or on the shift slice}.
+
+\section{Data, constraints and loading}
+\label{sec:a0}
+The eight official CSV files of CIC-IDS2017 were used offline (\NFiles{} files). IP addresses and timestamps available: \HasIds. The \texttt{GeneratedLabelledFlows} release was used. It contains Flow ID, IP addresses, ports and timestamps in addition to the features. Timestamps have a resolution of one minute and use a 12-hour clock without AM/PM, so hours 1--7 are shifted to the afternoon (all captures ran between about 08:40 and 17:15). After this correction every timestamp was parsed and every file is in time order.
+
+\textbf{Hardware and subset.} All experiments were run in a cloud Linux workspace with 2 virtual CPU cores (Intel(R) Xeon(R) Processor), about 8\,GB RAM and no GPU, using the full dataset (no subsampling). The notebook also runs unchanged on the team's laptop (Intel Core i5-13420H, NVIDIA RTX 5060 Laptop GPU), where the MLP would train on the GPU. The sampling fraction was \SampleFrac. If it is below 1, sampling is done per (capture, label) group with a fixed seed, and every group with fewer than 5{,}000 flows is kept complete, so that rare attacks are never thinned out. The full dataset was used, so no sampling was applied.
+
+\textbf{Loading.} Column names are stripped of leading spaces, rows without a label (empty rows at the end of the Thursday web-attack file, \NEmpty{} rows) are removed, and the broken dash character in the web-attack labels is repaired. When timestamps are present, the flows of each file are sorted by time, because the later split depends on time order. All features are stored as \texttt{float32} to halve the memory footprint.
+
+\section{Cleaning and data-quality audit}
+\label{sec:a1}
+The raw data contains \NRowsRaw{} flows and \NFeatRaw{} numeric features. Table~\ref{tab:classes} and Figure~\ref{fig:classes} show the class counts: BENIGN dominates, and some attack families have only a few dozen flows. On a logarithmic scale the classes span several orders of magnitude, which is the central difficulty of this task.
+
+\resulttable{classes}{Class counts in the raw data (BENIGN and every attack family)}{tab:classes}
+\resultfig{class_counts}{0.75}{Class imbalance in the raw data (logarithmic scale)}{fig:classes}
+
+Table~\ref{tab:quality} summarises the quality audit and Table~\ref{tab:qualitybad} lists the features that contain invalid values.
+
+\resulttable{quality_summary}{Data-quality audit of the raw data}{tab:quality}
+\resulttable{quality_bad}{Features containing NaN, $\pm$Inf or negative values}{tab:qualitybad}
+
+\begin{itemize}
+  \item \textbf{Missing and infinite values.} There are \NNaN{} NaN, \NPosInf{} $+$Inf and \NNegInf{} $-$Inf values. They occur in the rate features (\texttt{Flow Bytes/s}, \texttt{Flow Packets/s}): when \texttt{Flow Duration} is 0, CICFlowMeter divides by zero. Infinite values are converted to NaN and later imputed with the \emph{Train} median (Section~\ref{sec:a5}). Rows are not deleted, because the zero-duration flows are a real traffic pattern. Negative values, where present, are $-1$ sentinels (``not set'') or timing artefacts of CICFlowMeter. They are kept, because the signed logarithm in Section~\ref{sec:a5} handles negative inputs. Here the $-1$ sentinel dominates in \texttt{Init\_Win\_bytes\_forward} and \texttt{Init\_Win\_bytes\_backward} (about 1.0 and 1.4 million rows); both columns are dropped in Section~\ref{sec:a2}. A few hundred flows have negative durations, inter-arrival times or header lengths, for example 115 in \texttt{Flow Duration} and 2{,}891 in \texttt{Flow IAT Min}.
+  \item \textbf{Constant and near-constant columns.} \NConst{} columns are constant (\ConstList) and \NNearConst{} are near-constant, i.e.\ one value covers more than 99.5\,\% of rows (\NearConstList). Constant columns carry no information. Near-constant columns are reported but kept at this stage, because the rare value can be exactly the attack signal; the train-only column audit in Section~\ref{sec:a4} makes the final decision.
+  \item \textbf{Duplicates.} \NDup{} records (\DupPct\,\%) are exact duplicates of another record (all features and the label). If one copy ended up in Train and another in Test, the model would be tested on data it has memorised.
+\end{itemize}
+
+\section{Leakage audit and feature decisions}
+\label{sec:a2}
+Fields were dropped \emph{before} any model was trained, based on what they mean, not on how they affect the score:
+
+\begin{itemize}
+  \item \textbf{Flow ID, Source IP, Destination IP, Source Port, Timestamp.} Pure identifiers. The testbed had only a few attacker machines, so the source IP or the time window almost equals the label. Such a detector would not transfer to any other network.
+  \item \textbf{Destination Port.} Each attack targeted a fixed service (FTP-Patator port 21, SSH-Patator port 22, web attacks and most DoS port 80). A model using it learns the scenario rather than the behaviour, and would be trivially evaded by moving the service.
+  \item \textbf{Init\_Win\_bytes\_forward, Init\_Win\_bytes\_backward, min\_seg\_size\_forward.} TCP stack parameters that fingerprint the operating system and tool of the attacker machine. Their effect is measured by the ablation in Section~\ref{sec:d4}.
+  \item \textbf{Fwd Header Length.1.} The same column exported twice.
+\end{itemize}
+
+\textbf{Deduplication.} After these drops, duplicates are removed over the whole dataset and before splitting, using exactly the features the models will see (Table~\ref{tab:dedup}). Deduplication removes 26\,\% of BENIGN flows and 98.8\,\% of PortScan flows (158{,}930 $\to$ 1{,}925): a port scan produces thousands of identical one-packet flows, which would otherwise dominate any evaluation of this family. Vectors that occur with \emph{different} labels (\NAmbig{} rows) are kept: this is genuine ambiguity of the flow representation, and removing it would make the test artificially easy. After deduplication \NRowsDedup{} rows remain; \NRowsUsed{} rows are used.
+
+\resulttable{dedup}{Rows per class before and after deduplication}{tab:dedup}
+
+\textbf{Session and burst leakage.} The remaining features are flow statistics, and they are exactly what a detector should use. However, some of them (flow duration, packet counters, inter-arrival times) can also be specific to one capture burst. Two train-only diagnostics quantify this for every feature (Section~\ref{sec:a4}), and the split itself (Section~\ref{sec:a3}) prevents a burst from appearing in more than one split.
+
+\section{Leak-free 70/15/15 split}
+\label{sec:a3}
+\textbf{Why not a random split?} Consecutive flows of one attack run are almost identical. With random row shuffling, Test contains near-copies of training rows and the score measures memorisation.
+
+\textbf{Why not one chronological cut?} Each attack family occurs in one short window. Cutting Monday--Thursday at 70\,\% of time would put whole families only into Train or only into Test, so there would be nothing to train or nothing to test.
+
+\textbf{Procedure.}
+\begin{enumerate}
+  \item The complete \textbf{Friday} capture (Bot, PortScan, DDoS) is set aside as the regime-shift slice (Section~\ref{sec:d2}). It is never used for training, tuning or threshold selection.
+  \item Every Monday--Thursday capture is cut into contiguous \textbf{10-minute time windows}. A window (block) is the \emph{group}: it goes to exactly one split, and rows are never shuffled across blocks.
+  \item Blocks are assigned greedily. Attack families are processed from the rarest to the most frequent, and each block goes to the split that is furthest below its 70/15/15 target, weighted by the families the block contains. This spreads rare families over the splits as far as their number of blocks allows.
+  \item An \textbf{embargo} removes the first and the last minute of a block wherever the neighbouring block belongs to another split, because flows at a border can belong to one connection or burst. Families with fewer than 100 flows are exempt, because the embargo could otherwise delete them completely. In total \NEmbargo{} flows were removed.
+  \item A \textbf{session purge} removes a Validation or Test flow if the same direction-independent 5-tuple occurs in an earlier split \emph{within two minutes} (\NPurge{} flows). CICFlowMeter cuts a long connection into several records using a 120\,s flow timeout, so such records belong to one connection.
+  \item After the final column selection (Section~\ref{sec:a4}), Validation, Test and shift rows whose (feature vector, label) pair also occurs in an earlier split are removed, because dropping columns can create new identical vectors.
+\end{enumerate}
+
+\textbf{Why a two-minute session window?} In the first version of the pipeline, the purge matched the 5-tuple over the whole day. This deleted \emph{every} DoS flow from Validation and Test. DoS Hulk opens about 10{,}000 connections per minute from one attacker, so its source ports are reused after a few minutes, and many \emph{different} connections share the same 5-tuple. Records of the same connection are close in time, whereas a port reused minutes later is a new connection. Matching within two minutes therefore removes split connections without discarding unrelated ones. This episode shows that a leakage control can itself bias an evaluation, and it must be checked against the resulting class distribution.
+
+The resulting split sizes are \NTrain{} / \NVal{} / \NTest{} flows, i.e.\ \SplitTrain\,\% / \SplitVal\,\% / \SplitTest\,\%, and the Friday shift slice contains \NShift{} flows. The ratio is close to, but not exactly, 70/15/15 because whole 10-minute blocks are moved.
+
+\textbf{Proof of zero overlap.} Table~\ref{tab:overlap} counts the shared blocks, the flows whose 5-tuple occurs in the other set within two minutes, and the shared (feature vector, label) pairs between every pair of sets. The notebook stops with an error if any of these numbers is not zero.
+
+\resulttable{overlap}{Overlap between splits (all values must be 0)}{tab:overlap}
+
+\textbf{Class distribution shift.} Table~\ref{tab:split} shows the class counts per split. Attack prevalence is \PrevTrain\,\% in Train, \PrevVal\,\% in Validation, \PrevTest\,\% in Test and \PrevShift\,\% in the Friday slice. The total variation distance of the class distribution from Train is \TVDVal{} for Validation, \TVDTest{} for Test and \TVDShift{} for Friday, where Friday consists entirely of families never seen in Train.
+
+\resulttable{split_counts}{Class counts per split and attack prevalence}{tab:split}
+
+Families that have no flows in Validation: \MissingVal. Families with no flows in Test: \MissingTest. These are the rare families whose entire capture fits into one or two blocks; keeping them out of Validation or Test is the price of a leakage-free split. A random split would place them everywhere, but only as near-copies of training rows. In this run, SQL Injection (20 flows) lies entirely in Train. Heartbleed has 5 flows in Train and 4 in Test, and Infiltration 22/7/5 in Train/Validation/Test. DoS GoldenEye covers two blocks and appears only in Train and Validation. DoS Hulk is split very unevenly: its run of about 23 minutes covers only a few 10-minute blocks, one of which (67{,}966 flows) went to Test, so Validation keeps only 141 Hulk flows. As a result, attack prevalence differs strongly between Validation (\PrevVal\,\%) and Test (\PrevTest\,\%). This does not distort the thresholds, which are set by a false-positive budget on benign traffic, but the per-family recall of Heartbleed (4 Test flows) and Infiltration (5 Test flows) in Section~\ref{sec:d1} is anecdotal rather than statistically reliable.
+
+\textbf{Limitation.} Different 10-minute blocks of one long attack run (e.g.\ DoS Hulk) can be in Train and in Test. The Test set therefore measures detection of \emph{known} attack families on unseen time windows. Detection of \emph{unknown} families is measured on Friday.
+
+\section{Train-only column audit}
+\label{sec:a4}
+The final column selection uses Train only, since choosing columns with information from Validation or Test would itself be leakage. A column is dropped if it was dropped in Section~\ref{sec:a2}, if it is constant on Train or if it is identical to another column on Train. Two diagnostics are computed for every remaining feature on a sample of Train; both are single-feature AUCs folded to the range 0.5--1.0:
+
+\begin{itemize}
+  \item \textbf{label\_auc}: how well the feature alone separates attack from BENIGN. A value near 1.0 means one threshold on one feature is nearly a perfect detector, which is suspicious.
+  \item \textbf{capture\_auc}: how well the feature alone recognises which capture file a \emph{benign} flow came from. A high value means the feature encodes the recording session rather than the traffic.
+\end{itemize}
+
+Features with either value above 0.95 are flagged for review. Table~\ref{tab:dropped} documents every dropped feature, and Table~\ref{tab:topkept} lists the retained features with the strongest single-feature signal. In total \NFeatKept{} features are retained and \NFeatDropped{} are dropped. The full decision table for all features is saved as \texttt{outputs/feature\_audit.csv} and attached to the submission.
+
+\resulttable{dropped}{Every dropped feature and the reason}{tab:dropped}
+\resulttable{top_kept}{Retained features with the highest single-feature AUC (Train only)}{tab:topkept}
+
+No retained feature exceeds the 0.95 review threshold. The strongest single feature is \texttt{Bwd Packet Length Std} (label\_auc 0.923), followed by packet-length statistics and forward inter-arrival times (0.87--0.89). These describe behaviour: DoS and brute-force tools repeat the same request at a regular pace and receive uniform, small or no responses, so the variance of packet lengths and the statistics of inter-arrival times differ from interactive traffic. At the same time, no retained feature identifies the recording session: the highest capture\_auc is only 0.550 (\texttt{act\_data\_pkt\_fwd}), barely above chance. Keeping these features is therefore acceptable; how strongly each model relies on absolute timing is tested in Section~\ref{sec:d3}.
+
+\section{Preprocessing fitted on Train only}
+\label{sec:a5}
+All models receive the same matrix, produced by one scikit-learn pipeline:
+
+\begin{enumerate}
+  \item \textbf{Signed logarithm} $x \mapsto \operatorname{sign}(x)\log(1+|x|)$. Flow features have extremely long tails (bytes per second ranges from 0 to about $10^9$). The transform is stateless, so it cannot leak information.
+  \item \textbf{Median imputation} (\texttt{SimpleImputer}). Fills NaN, including the former Inf values, with the \emph{Train} median of the feature.
+  \item \textbf{Standardisation} (\texttt{StandardScaler}). Subtracts the Train mean and divides by the Train standard deviation. This is essential for gradient-based models (Logistic Regression, MLP) and harmless for trees.
+  \item \textbf{Clipping} to $[-10, 10]$. Protects the models against extreme Validation, Test or Friday values that Train never contained.
+\end{enumerate}
+
+The pipeline is fitted (\texttt{fit}) on Train only; Validation, Test and the shift slice are only transformed with the Train statistics. A check in the notebook confirms that no NaN or infinite values remain in any matrix.

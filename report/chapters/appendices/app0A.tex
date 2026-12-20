@@ -1,0 +1,42 @@
+%
+% File: app0A.tex
+%
+\chapter{Appendix A: Reproducibility}
+
+\textbf{Code and data.} Notebook \texttt{Assignment1\_DLC.ipynb}, repository \repolink. Data: the official CIC-IDS2017 CSV files from the Canadian Institute for Cybersecurity, used offline; no network scanning and no confidential data were involved.
+
+\textbf{Software.} Python 3.10+, PyTorch, scikit-learn, pandas, NumPy, matplotlib, seaborn. Versions used: Python 3.13.18, PyTorch 2.15.0, scikit-learn 1.9.1, pandas 3.0.5, NumPy 2.5.3, matplotlib 3.11.2, seaborn 0.13.2.
+
+\textbf{Hardware.} All experiments were run in a cloud Linux workspace with 2 virtual CPU cores (Intel(R) Xeon(R) Processor), about 8\,GB RAM and no GPU, using the full dataset (no subsampling). The notebook also runs unchanged on the team's laptop (Intel Core i5-13420H, NVIDIA RTX 5060 Laptop GPU), where the MLP would train on the GPU.
+
+\textbf{Fixed settings.}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Setting} & \textbf{Value} \\
+\hline
+Split seed & 42 \\
+Model seeds & 42, 1024, 2026 \\
+Block / embargo / session window & 10-minute windows / 1 minute on each side / 2 minutes \\
+Embargo exemption & families with fewer than 100 flows \\
+Shift slice & complete Friday capture \\
+Sampling fraction & \SampleFrac{} (groups $<$ 5{,}000 flows kept complete) \\
+Tuning subsample & at most 300{,}000 Train rows \\
+Threshold rule & max F1 with validation FPR $\le$ \MaxValFPR\,\% \\
+MLP & width 128, 2 residual blocks, bottleneck 32, dropout 0.2 \\
+MLP training & AdamW, batch 2{,}048, $\le$ 40 epochs, cosine LR, patience 7, grad clip 1.0 \\
+\hline
+\end{tabular}
+\caption{Fixed experimental settings}
+\label{tab:settings}
+\end{table}
+
+\textbf{Saved artefacts.} \texttt{outputs/} contains the raw quality and feature audit tables (CSV), all result tables, the figures and the MLP checkpoints \texttt{mlp\_seed*.pt}.
+
+\chapter{Appendix B: Use of Generative AI and Reused Code}
+
+\textbf{Generative AI.} Claude (Anthropic) was used to draft the code structure of the notebook and the structure and method descriptions of this report. Claude also executed the notebook on the full dataset and drafted the interpretation of the results. \todo{Each team member: state what you did yourself (e.g.\ reviewed and re-ran the notebook, checked every number against the notebook output, edited sections X and Y) and confirm that you can explain every part of the code.}
+
+\textbf{Reused code.} No code was copied from other sources. The models use the public APIs of PyTorch \cite{paszke2019} and scikit-learn \cite{pedregosa2011}. No other sources were used.

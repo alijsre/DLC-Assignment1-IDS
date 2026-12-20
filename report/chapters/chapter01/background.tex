@@ -1,0 +1,25 @@
+%
+% File: background.tex
+%
+\chapter{Literature Review}
+\label{chap:01}
+\setlength{\parskip}{1em}
+%
+
+\section{The CIC-IDS2017 dataset}
+CIC-IDS2017 was recorded by the Canadian Institute for Cybersecurity on an emulated enterprise network over five working days in July 2017 \cite{sharafaldin2018}. Monday contains only benign traffic. Tuesday to Friday add scripted attacks: FTP and SSH brute force (Tuesday), several DoS tools and Heartbleed (Wednesday), web attacks and infiltration (Thursday), and a botnet, port scanning and DDoS (Friday). The packet captures were converted by CICFlowMeter into about 2.8 million bidirectional flows described by 78--84 statistical features (durations, packet counts and sizes, inter-arrival times, flag counts, rates) and a label.
+
+Each attack was launched from a small number of attacker machines, at fixed times and against fixed services. This makes the dataset convenient, but also means that many fields identify \emph{the scenario} rather than \emph{the behaviour}.
+
+\section{Known problems and data leakage}
+Engelen et al.\ \cite{engelen2021} found systematic problems in the original flow construction and labelling of CIC-IDS2017: errors in how CICFlowMeter terminates TCP flows create extra, artificial flow records, and a part of the attack flows is mislabelled. In addition, the published CSV files contain \texttt{Infinity} and missing values in the rate features (Section~\ref{sec:a1}). Arp et al.\ \cite{arp2022} list the most common pitfalls in machine learning for security, among them \emph{data snooping} (using test information during training or tuning), \emph{spurious correlations} (artefacts that separate classes only in the benchmark), \emph{sampling bias} and \emph{inappropriate performance measures}. Kaufman et al.\ \cite{kaufman2012} define leakage formally as the use of information in model building that would not be available at prediction time.
+
+For temporally or hierarchically structured data, random cross-validation underestimates the error because neighbouring samples are correlated \cite{roberts2017}. Blocked or grouped splitting, sometimes with a buffer between blocks, is the recommended remedy. This report applies exactly that idea to network flows.
+
+\section{Evaluation under class imbalance}
+When the positive class is rare, ROC-AUC can look excellent even if most alarms are false, because the false-positive rate is divided by a very large number of negatives. Saito and Rehmsmeier \cite{saito2015} show that the precision--recall curve is more informative in this setting. The PR-AUC of a random classifier equals the prevalence of the positive class, so PR-AUC values must always be compared with that baseline. In operations, the false-positive rate matters directly: an analyst must look at every alarm.
+
+\section{Models for tabular flow data}
+Logistic Regression is the standard linear baseline. Gradient-boosted decision trees, such as LightGBM \cite{ke2017} and its scikit-learn counterpart \texttt{HistGradientBoostingClassifier} \cite{pedregosa2011}, bin each feature into a histogram and grow trees with axis-aligned splits. On typical tabular data they often match or beat deep networks \cite{grinsztajn2022}.
+
+The MLP in this report uses components from deep learning practice: residual connections \cite{he2016}, batch normalisation \cite{ioffe2015}, dropout \cite{srivastava2014}, the GELU activation \cite{hendrycks2016}, the AdamW optimiser with decoupled weight decay \cite{loshchilov2019} and cosine learning-rate annealing \cite{loshchilov2017}. Class imbalance is handled with a class-weighted binary cross-entropy or the focal loss \cite{lin2017}. The implementation uses PyTorch \cite{paszke2019} and scikit-learn \cite{pedregosa2011}.

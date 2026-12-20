@@ -1,0 +1,101 @@
+%
+% File: models.tex  (Part B, 5 points, and Part C, 7 points)
+%
+\chapter{Models: Classical Baselines and PyTorch MLP}
+\label{chap:03}
+\setlength{\parskip}{1em}
+%
+All models in this chapter use the same splits and the same preprocessed matrices from Chapter~\ref{chap:02}. Hyper-parameters are always selected by \textbf{validation PR-AUC}. For speed, each search is run on a fixed random subsample of Train (at most 300{,}000 rows, seed 42); the selected configuration is then retrained on the whole of Train.
+
+\section{Common evaluation protocol}
+\label{sec:protocol}
+\textbf{Metrics.} PR-AUC (average precision) and ROC-AUC are computed from the raw scores and do not depend on a threshold. Precision, Recall, Macro F1, Weighted F1 and FPR are computed at the operating threshold. Macro F1 averages the F1 of both classes equally, so it penalises poor performance on the attack class; Weighted F1 weights them by support and is dominated by BENIGN.
+
+\textbf{Threshold rule.} For \emph{every} trained model, the threshold is chosen on Validation as the one that maximises F1 among all thresholds with a validation FPR of at most \MaxValFPR\,\%. It is then locked and applied unchanged to Test and Friday. The FPR budget comes first because benign traffic dominates: even 1\,\% FPR means 10{,}000 false alarms per million benign flows. F1 is computed directly from the ROC curve as
+\begin{equation}
+  F_1 = \frac{2\,\mathrm{TPR}\cdot P}{\mathrm{TPR}\cdot P + \mathrm{FPR}\cdot N + P},
+\end{equation}
+where $P$ and $N$ are the numbers of attack and benign flows, since $TP = \mathrm{TPR}\cdot P$, $FP = \mathrm{FPR}\cdot N$ and $FN = (1-\mathrm{TPR})\cdot P$.
+
+\textbf{Compute cost.} Training time is the wall-clock time of the final fit on all of Train. Inference latency is measured on the first 50{,}000 Test flows: one warm-up call, then the median of five timed calls, converted to milliseconds per 1{,}000 flows. All inference is timed on the same CPU, so the numbers are comparable. All models, including the MLP (device: \MLPDevice), were trained and timed on the same 2-core cloud CPU (Appendix~A), so training times and latencies are directly comparable. On a GPU the MLP would train considerably faster.
+
+%=====================================================================
+\section{Classical baselines (Part B)}
+\label{sec:b}
+
+\subsection{Logistic Regression}
+Logistic Regression models the log-odds of an attack as a linear function of the features. The inverse regularisation strength $C$ (smaller $C$ means a stronger L2 penalty) is searched over $\{0.001, 0.01, 0.1, 1, 10\}$ (Table~\ref{tab:lrgrid}). Class imbalance is handled with \texttt{class\_weight='balanced'}, which multiplies the loss of every attack flow by about $N_\text{benign}/N_\text{attack}$, and additionally by the validation threshold. The selected value is $C=\,$\BestC. The lbfgs solver is deterministic, so a single run is reported.
+
+\resulttable{lr_grid}{Logistic Regression: validation PR-AUC for each value of $C$}{tab:lrgrid}
+
+\subsection{Histogram gradient boosting}
+\texttt{HistGradientBoostingClassifier} builds an additive ensemble of shallow trees on binned features. The search covers \texttt{max\_depth} $\in\{4,8\}$ (tree complexity), \texttt{learning\_rate} $\in\{0.05, 0.15\}$ (shrinkage of every tree) and \texttt{min\_samples\_leaf} $\in\{20, 200\}$ (regularisation: no leaves with only a few rows), with 150 iterations, L2 regularisation 1.0 and \texttt{class\_weight='balanced'} (Table~\ref{tab:hgbgrid}). The built-in early stopping is disabled on purpose: it would carve a \emph{random} validation part out of Train and so break the group structure of the split. The selected configuration is depth \HGBDepth, learning rate \HGBRate{} and minimum leaf size \HGBLeaf. The final model is trained with three seeds. With more than 200{,}000 rows, the bin edges of every feature are computed on a random subsample, so the seed changes the trees slightly; the resulting standard deviation is small but not zero.
+
+\resulttable{hgb_grid}{HistGB: validation PR-AUC for each configuration (best first)}{tab:hgbgrid}
+
+\subsection{Training time and latency}
+On the full Train set, Logistic Regression trains in \TrainSLogReg\,s and HistGB in \TrainSHistGB\,s. Inference takes \MsLogReg\,ms and \MsHistGB\,ms per 1{,}000 flows respectively. All cost figures appear together with the MLP in Table~\ref{tab:main}. All three models are far faster than real-time monitoring requires: even the slowest, HistGB at \MsHistGB\,ms per 1{,}000 flows, scores about 400{,}000 flows per second on two CPU cores, whereas the busiest capture (DoS Hulk on Wednesday) produces on the order of 10{,}000 flows per minute. Logistic Regression is about 100 times faster than the other two, because scoring is a single dot product.
+
+%=====================================================================
+\section{MLP architecture (Part C)}
+\label{sec:c1}
+The MLP is a custom \texttt{nn.Module} (\texttt{ResMLP}):
+
+\begin{enumerate}
+  \item a \textbf{stem} \texttt{Linear}($d\to128$), where $d=\,$\NFeatKept{} is the number of features;
+  \item two \textbf{pre-norm residual blocks}, each computing $x + f(x)$ with $f = $ \texttt{BatchNorm1d} $\to$ \texttt{Linear}(128,128) $\to$ GELU $\to$ \texttt{Dropout}(0.2) $\to$ \texttt{Linear}(128,128);
+  \item a \textbf{bottleneck head}: \texttt{BatchNorm1d} $\to$ GELU $\to$ \texttt{Linear}(128,32) $\to$ GELU $\to$ \texttt{Dropout}(0.2) $\to$ \texttt{Linear}(32,1), producing one logit. The sigmoid is applied only when scores are computed.
+\end{enumerate}
+
+The network has \MLPParams{} trainable parameters and more than two hidden layers (five linear layers in total), with non-linear activations, normalisation and dropout as required.
+
+\textbf{Justification of the architectural choices.}
+\begin{itemize}
+  \item \textbf{Residual connections} \cite{he2016}: each block only learns a correction $f(x)$ to its input. The identity path keeps gradients well-scaled, so extra depth cannot make optimisation worse than a shallower network; at initialisation the block is close to the identity.
+  \item \textbf{BatchNorm} \cite{ioffe2015}: flow features have very different scales even after standardisation, and BatchNorm re-normalises the hidden activations of every mini-batch. With large batches (2{,}048 rows) its statistics are stable. Pre-norm placement (normalise, then transform) keeps the residual path clean.
+  \item \textbf{GELU} \cite{hendrycks2016}: a smooth version of ReLU without dead units.
+  \item \textbf{Dropout} \cite{srivastava2014}: randomly zeroes 20\,\% of hidden units during training, which prevents co-adaptation and reduces over-fitting to the repetitive flows of one attack run.
+  \item \textbf{32-unit bottleneck}: forces a compact representation before the decision and limits the capacity of the final layer.
+  \item \textbf{Cosine annealing} \cite{loshchilov2017}: the learning rate decreases smoothly from its initial value to zero over the planned 40 epochs: large steps early, fine steps near the end.
+\end{itemize}
+
+\section{Imbalance handling and loss engineering}
+\label{sec:c2}
+Three loss functions were compared on Validation:
+\begin{itemize}
+  \item \textbf{bce\_full}: \texttt{BCEWithLogitsLoss} with \texttt{pos\_weight} $= N_\text{benign}/N_\text{attack}$ on Train, i.e.\ both classes contribute equally to the total loss;
+  \item \textbf{bce\_sqrt}: the same with the square root of that ratio, a milder re-weighting that over-weights the minority class less;
+  \item \textbf{focal loss} \cite{lin2017} with $\gamma=2$ and $\alpha=0.75$:
+  \begin{equation}
+    \mathcal{L}_\text{focal} = -\,\alpha_t\,(1-p_t)^{\gamma}\,\log p_t ,
+  \end{equation}
+  where $p_t$ is the predicted probability of the true class. The factor $(1-p_t)^\gamma$ shrinks the loss of easy, confidently classified flows (most benign traffic), so training concentrates on hard and rare examples.
+\end{itemize}
+
+\textbf{Optimiser.} AdamW \cite{loshchilov2019} is Adam with \emph{decoupled} weight decay: the decay is applied directly to the weights instead of being added to the gradient, so it acts as true L2-style regularisation regardless of the adaptive step size. Gradients are clipped to norm 1.0 for stability.
+
+\textbf{Tuning.} With short runs (15 epochs, patience 4) on the Train subsample, the loss was selected first at $\text{lr}=10^{-3}$, weight decay $10^{-4}$; then four (lr, weight decay) combinations were tried with the selected loss (Table~\ref{tab:mlpgrid}). The selected configuration is loss \MLPLoss, learning rate \MLPLr{} and weight decay \MLPWd.
+
+\resulttable{mlp_grid}{MLP tuning: validation PR-AUC (best first)}{tab:mlpgrid}
+
+The milder re-weighting \texttt{bce\_sqrt} won: at learning rate $10^{-3}$ it reached a validation PR-AUC of 0.928, ahead of full re-weighting (0.921) and focal loss (0.917), and a learning rate of $3\cdot10^{-3}$ raised it to 0.946. These differences of about 0.01 are of the same size as the variation between seeds: the three final runs reach best validation PR-AUCs between 0.962 and 0.978. The three losses are therefore practically equivalent on this data. A plausible reason why full re-weighting does not help is that Train already contains 10\,\% attacks, so the imbalance is moderate, and a weight of about 9 over-emphasises a few hard attack flows.
+
+\section{Early stopping and learning curves}
+\label{sec:c3}
+Final training runs for at most 40 epochs with batch size 2{,}048. After every epoch the validation PR-AUC is computed. Whenever it improves, a copy of the model weights is stored; after 7 epochs without improvement training stops, and the best checkpoint is restored. Training lasted \MLPEpochs{} epochs for the three seeds. Figure~\ref{fig:curves} shows the learning curves.
+
+\resultfig{learning_curves}{1.0}{MLP learning curves for three seeds: training and validation loss (left) and validation PR-AUC with the best epoch marked (right)}{fig:curves}
+
+Training loss decreases smoothly for all seeds (from about 0.035 to 0.006). Validation loss stays flat or drifts upwards after the first few epochs, while validation PR-AUC keeps fluctuating between 0.89 and 0.98. The rising validation loss is a sign of over-fitting in calibration: the network becomes over-confident on a few hard validation flows. The ranking measured by PR-AUC, however, still improves for several more epochs. This is why PR-AUC, not loss, is the stopping criterion. The best checkpoints were at epochs 16, 9 and 11; training then stopped after 7 epochs without improvement. The large gap between training and validation loss is partly caused by the different class composition of Validation (\PrevVal\,\% attacks, mostly slow DoS and web attacks, see Table~\ref{tab:split}).
+
+\section{Operating threshold selection}
+\label{sec:c4}
+With a weighted loss the scores are no longer calibrated probabilities, so the default cut-off of 0.5 has no special meaning and must be replaced by a threshold chosen on data. Figure~\ref{fig:thr} shows a full sweep on the Validation set for seed 42: Precision rises and Recall falls as the threshold grows, and the right panel shows Recall against FPR on a logarithmic scale with the FPR budget marked.
+
+\resultfig{threshold_sweep}{1.0}{Threshold sweep on Validation (seed 42). The dashed line marks the selected threshold, the dotted line the FPR budget.}{fig:thr}
+
+The selected threshold is \ThrMLP. Table~\ref{tab:thr} compares it with 0.5 on Validation: at 0.5 the FPR is \ValFPRHalf{} with precision \ValPrecHalf, while at the selected threshold the FPR is \ValFPRChosen{} with precision \ValPrecChosen{} and recall \ValRecChosen. The threshold is locked and used for Test and Friday without any change. The same rule is applied to every baseline and every seed.
+
+\resulttable{threshold_val}{Validation metrics at the default and at the selected threshold (MLP, seed 42)}{tab:thr}
+
+Moving the threshold from 0.5 to 0.72 lowers the validation FPR from 0.24\,\% to 0.16\,\% and raises precision from 0.922 to 0.947, while recall falls only from 0.880 to 0.872. The right panel of Figure~\ref{fig:thr} shows that recall could reach about 0.97 if the full 1\,\% budget were spent, but F1 prefers the stricter point because every additional 0.1\,\% FPR costs about 175 false alarms on the 175{,}000 benign validation flows. For a security operations team this is the right trade-off: an analyst must inspect every alarm, and at this threshold only about 16 of every 10{,}000 benign flows trigger one.

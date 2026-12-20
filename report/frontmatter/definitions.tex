@@ -1,0 +1,32 @@
+\chapter{Definitions}
+%\addcontentsline{toc}{chapter}{Definitions}
+
+Following terms are used in this work:\par\bigskip
+
+\begin{description}[style=multiline, labelwidth=5cm, leftmargin=5.5cm]
+
+  \item[Flow]
+       A bidirectional sequence of packets sharing the same 5-tuple (source and destination IP and port, protocol), summarised by CICFlowMeter into one row of statistics.
+
+  \item[Data leakage]
+       Information available during training or model selection that would not be available when the model is used, which makes evaluation results optimistic.
+
+  \item[Block]
+       A contiguous run of flows (in time order) from one capture file. Blocks are the groups used for splitting: a block belongs to exactly one split.
+
+  \item[Embargo]
+       Flows removed on both sides of a border between two blocks that belong to different splits, so that one burst is not cut in half across splits.
+
+  \item[Session]
+       All flows with the same direction-independent 5-tuple on the same day.
+
+  \item[Regime shift]
+       A change between the training distribution and the deployment distribution, here an unseen capture day with unseen attack families.
+
+  \item[Operating threshold]
+       The score above which a flow is reported as an attack. It is chosen on Validation and then locked.
+
+  \item[Prevalence]
+       The share of attack flows in a set. It equals the PR-AUC of a random classifier.
+
+\end{description}

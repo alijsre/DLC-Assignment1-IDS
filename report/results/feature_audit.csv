@@ -1,0 +1,80 @@
+feature,label_auc,capture_auc,decision,reason
+Destination Port,0.5450479268016802,0.529602562332785,drop,identifies the attacked service
+Protocol,0.7660859154824846,0.5210501511096353,keep,"flow statistic, no identifier content"
+Flow Duration,0.8242675779191369,0.5120511530033636,keep,"flow statistic, no identifier content"
+Total Fwd Packets,0.7086377169637419,0.5067458360963293,keep,"flow statistic, no identifier content"
+Total Backward Packets,0.726908180126436,0.5053204133806704,keep,"flow statistic, no identifier content"
+Total Length of Fwd Packets,0.6737808189486666,0.51201911601137,keep,"flow statistic, no identifier content"
+Total Length of Bwd Packets,0.8397083111371719,0.5115713457487487,keep,"flow statistic, no identifier content"
+Fwd Packet Length Max,0.6980200384594207,0.5097624929897786,keep,"flow statistic, no identifier content"
+Fwd Packet Length Min,0.7909880350638692,0.5254900487298286,keep,"flow statistic, no identifier content"
+Fwd Packet Length Mean,0.6528720211282065,0.5224066377970147,keep,"flow statistic, no identifier content"
+Fwd Packet Length Std,0.7885872830473863,0.5161327256393352,keep,"flow statistic, no identifier content"
+Bwd Packet Length Max,0.8752819273481431,0.5126027165118027,keep,"flow statistic, no identifier content"
+Bwd Packet Length Min,0.7961469083819079,0.5232885600391831,keep,"flow statistic, no identifier content"
+Bwd Packet Length Mean,0.8668364977127458,0.5119334984855411,keep,"flow statistic, no identifier content"
+Bwd Packet Length Std,0.9232468481441218,0.5089514180435204,keep,"flow statistic, no identifier content"
+Flow Bytes/s,0.6959998741050979,0.5137744065953056,keep,"flow statistic, no identifier content"
+Flow Packets/s,0.8489128516608391,0.5188657531687924,keep,"flow statistic, no identifier content"
+Flow IAT Mean,0.8417226894644498,0.5199799149750445,keep,"flow statistic, no identifier content"
+Flow IAT Std,0.8638559120445385,0.5164618108123373,keep,"flow statistic, no identifier content"
+Flow IAT Max,0.8717101048759915,0.5145245867960246,keep,"flow statistic, no identifier content"
+Flow IAT Min,0.6528769628854776,0.5067295385438363,keep,"flow statistic, no identifier content"
+Fwd IAT Total,0.8398491429539856,0.5083550372266883,keep,"flow statistic, no identifier content"
+Fwd IAT Mean,0.8754325365468345,0.5098489938606321,keep,"flow statistic, no identifier content"
+Fwd IAT Std,0.8780087467009792,0.5135587932159127,keep,"flow statistic, no identifier content"
+Fwd IAT Max,0.8883947383173832,0.5097348616006845,keep,"flow statistic, no identifier content"
+Fwd IAT Min,0.5056701617993046,0.5085302744674574,keep,"flow statistic, no identifier content"
+Bwd IAT Total,0.7299409972006378,0.5091907288540816,keep,"flow statistic, no identifier content"
+Bwd IAT Mean,0.7460370109785532,0.5095873642273847,keep,"flow statistic, no identifier content"
+Bwd IAT Std,0.7844698684835023,0.5093158735206307,keep,"flow statistic, no identifier content"
+Bwd IAT Max,0.7545058849122618,0.5092514831184644,keep,"flow statistic, no identifier content"
+Bwd IAT Min,0.6983247458184136,0.5050216536254691,keep,"flow statistic, no identifier content"
+Fwd PSH Flags,0.5089120791492046,0.5033801149621214,keep,"flow statistic, no identifier content"
+Bwd PSH Flags,0.5,0.5,drop,constant on Train
+Fwd URG Flags,0.5000074359946758,0.5000730727073438,keep,"flow statistic, no identifier content"
+Bwd URG Flags,0.5,0.5,drop,constant on Train
+Fwd Header Length,0.7471686386549369,0.5110757598780222,keep,"flow statistic, no identifier content"
+Bwd Header Length,0.7594162760279057,0.5100110853062516,keep,"flow statistic, no identifier content"
+Fwd Packets/s,0.8574250710851312,0.5199109525253731,keep,"flow statistic, no identifier content"
+Bwd Packets/s,0.8044561523195953,0.5116819713206937,keep,"flow statistic, no identifier content"
+Min Packet Length,0.7927313153481246,0.5267150236573875,keep,"flow statistic, no identifier content"
+Max Packet Length,0.8812372568360444,0.5165566893241966,keep,"flow statistic, no identifier content"
+Packet Length Mean,0.8676441579462404,0.5169043801546882,keep,"flow statistic, no identifier content"
+Packet Length Std,0.8887209805450349,0.5161460421925133,keep,"flow statistic, no identifier content"
+Packet Length Variance,0.8887210095338666,0.5161460466039981,keep,"flow statistic, no identifier content"
+FIN Flag Count,0.6237396921578415,0.5036369067628882,keep,"flow statistic, no identifier content"
+SYN Flag Count,0.5089120791492046,0.5033801149621214,drop,identical to Fwd PSH Flags on Train
+RST Flag Count,0.5001561558881924,0.5002807440765067,keep,"flow statistic, no identifier content"
+PSH Flag Count,0.530430602179599,0.508889442291358,keep,"flow statistic, no identifier content"
+ACK Flag Count,0.6733306971416929,0.5129552945205973,keep,"flow statistic, no identifier content"
+URG Flag Count,0.5149194709016527,0.5061753503706349,keep,"flow statistic, no identifier content"
+CWE Flag Count,0.5000074359946758,0.5000730727073438,drop,identical to Fwd URG Flags on Train
+ECE Flag Count,0.5001561558881924,0.5002807440765067,keep,"flow statistic, no identifier content"
+Down/Up Ratio,0.5560942497428256,0.5234860579546721,keep,"flow statistic, no identifier content"
+Average Packet Size,0.8670909271775878,0.5191316596569431,keep,"flow statistic, no identifier content"
+Avg Fwd Segment Size,0.6528720211282065,0.5224066377970147,drop,identical to Fwd Packet Length Mean on Train
+Avg Bwd Segment Size,0.8668364977127458,0.5119334984855411,drop,identical to Bwd Packet Length Mean on Train
+Fwd Header Length.1,0.7471686386549369,0.5110757598780222,drop,repeated export of Fwd Header Length
+Fwd Avg Bytes/Bulk,0.5,0.5,drop,constant on Train
+Fwd Avg Packets/Bulk,0.5,0.5,drop,constant on Train
+Fwd Avg Bulk Rate,0.5,0.5,drop,constant on Train
+Bwd Avg Bytes/Bulk,0.5,0.5,drop,constant on Train
+Bwd Avg Packets/Bulk,0.5,0.5,drop,constant on Train
+Bwd Avg Bulk Rate,0.5,0.5,drop,constant on Train
+Subflow Fwd Packets,0.7086377169637419,0.5067458360963293,drop,identical to Total Fwd Packets on Train
+Subflow Fwd Bytes,0.6737808189486666,0.51201911601137,drop,identical to Total Length of Fwd Packets on Train
+Subflow Bwd Packets,0.726908180126436,0.5053204133806704,drop,identical to Total Backward Packets on Train
+Subflow Bwd Bytes,0.8397083111371719,0.5115713457487487,keep,"flow statistic, no identifier content"
+Init_Win_bytes_forward,0.6499384460013766,0.5295719757520039,drop,TCP/OS fingerprint of testbed machines
+Init_Win_bytes_backward,0.7536444513544236,0.5112171092635505,drop,TCP/OS fingerprint of testbed machines
+act_data_pkt_fwd,0.5461611460908321,0.5496775121657439,keep,"flow statistic, no identifier content"
+min_seg_size_forward,0.5632450697823204,0.5331531709384052,drop,TCP/OS fingerprint of testbed machines
+Active Mean,0.6862132146035504,0.5167157823789756,keep,"flow statistic, no identifier content"
+Active Std,0.5545449160022227,0.5148782579876952,keep,"flow statistic, no identifier content"
+Active Max,0.686136371679512,0.5173319593668968,keep,"flow statistic, no identifier content"
+Active Min,0.6860160617992901,0.5160197940750579,keep,"flow statistic, no identifier content"
+Idle Mean,0.834729626646623,0.5144243831254091,keep,"flow statistic, no identifier content"
+Idle Std,0.5417116505652849,0.514479438685752,keep,"flow statistic, no identifier content"
+Idle Max,0.8351884760085309,0.5134890861543037,keep,"flow statistic, no identifier content"
+Idle Min,0.8335194483404836,0.5147496340747548,keep,"flow statistic, no identifier content"
